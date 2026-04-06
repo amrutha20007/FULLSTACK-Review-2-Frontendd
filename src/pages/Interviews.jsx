@@ -5,6 +5,7 @@ import {
     MapPin, Clock, Building2, Video, Phone, Users, CheckCircle, Sun, Moon
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import NotificationBell from '../components/NotificationBell';
 
 const Interviews = () => {
     const email = sessionStorage.getItem('userEmail') || 'student@demo.com';
@@ -100,9 +101,7 @@ const Interviews = () => {
                         >
                             {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
                         </button>
-                        <div className="glass-card" style={{ padding: '0.6rem', borderRadius: '50%', cursor: 'pointer' }}>
-                            <Bell size={20} />
-                        </div>
+                        <NotificationBell />
                         <div className="glass-card" style={{ padding: '0.5rem 1rem', display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
                             <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <User size={18} />

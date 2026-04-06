@@ -10,6 +10,7 @@
   --success-color: #10b981;
   --warning-color: #fbbf24;
   --info-color: #3b82f6;
+  --bg: #0a0118;
   --bg-primary: #0a0118;
   --bg-dark: #1a0b2e;
   --bg-darker: #0d0221;
@@ -56,6 +57,7 @@
   --success-color: #059669;
   --warning-color: #f59e0b;
   --info-color: #2563eb;
+  --bg: #fef3f2;
   --bg-primary: #fef3f2;
   --bg-dark: #fef3f2;
   --bg-darker: #ffffff;

@@ -5,12 +5,16 @@ import {
     MapPin, Clock, DollarSign, Building2, ExternalLink, Trash2, Sun, Moon, CheckCircle, Bookmark
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import { useNotifications } from '../contexts/NotificationContext';
+import NotificationBell from '../components/NotificationBell';
 
 const SavedJobs = () => {
     const email = sessionStorage.getItem('userEmail') || 'student@demo.com';
     const userId = sessionStorage.getItem('userId');
+    const userName = sessionStorage.getItem('userName') || email.split('@')[0];
     const navigate = useNavigate();
     const { theme, toggleTheme } = useTheme();
+    const { sendNotification } = useNotifications();
     const [savedJobs, setSavedJobs] = useState([]);
     const [showSuccess, setShowSuccess] = useState(false);
     const [successMessage, setSuccessMessage] = useState('');
@@ -57,15 +61,29 @@ const SavedJobs = () => {
             logo: job.logo,
             studentId: userId,
             studentEmail: email,
-            studentName: sessionStorage.getItem('userName') || email.split('@')[0],
+            studentName: userName,
             appliedDate: new Date().toISOString(),
             status: 'Under Review',
-            statusColor: '#f59e0b'
+            statusColor: '#f59e0b',
+            examDate: job.examDate,
+            interviewDetails: job.interviewDetails,
+            mode: job.mode
         };
 
         // Save to localStorage
         applications.push(application);
         localStorage.setItem('applications', JSON.stringify(applications));
+
+        // Send notification to recruiter
+        if (job.recruiterId) {
+            sendNotification({
+                recipientId: job.recruiterId,
+                title: 'New Application Received',
+                message: `${userName} applied for: ${job.title}`,
+                type: 'success',
+                actionUrl: '/dashboard'
+            });
+        }
 
         // Show success message
         setSuccessMessage('Job applied successfully!');
@@ -160,9 +178,7 @@ const SavedJobs = () => {
                         >
                             {theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}
                         </button>
-                        <div className="glass-card" style={{ padding: '0.6rem', borderRadius: '50%', cursor: 'pointer' }}>
-                            <Bell size={20} />
-                        </div>
+                        <NotificationBell />
                         <div className="glass-card" style={{ padding: '0.5rem 1rem', display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
                             <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <User size={18} />

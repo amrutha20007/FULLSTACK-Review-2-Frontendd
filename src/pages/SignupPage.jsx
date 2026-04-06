@@ -46,26 +46,11 @@ const SignupPage = () => {
       return false;
     }
     
-    // Email validation based on role
-    if (!formData.email.endsWith('@nexstep.com')) {
-      setError('Email must end with @nexstep.com');
+    // Email validation - allow any valid email format
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(formData.email)) {
+      setError('Please enter a valid email address');
       return false;
-    }
-    
-    const emailPrefix = formData.email.split('@')[0];
-    
-    if (formData.role === 'Student') {
-      // Student email must be 10-digit ID
-      if (!/^\d{10}$/.test(emailPrefix)) {
-        setError('Student email must be a 10-digit ID number followed by @nexstep.com (e.g., 1234567890@nexstep.com)');
-        return false;
-      }
-    } else if (formData.role === 'Recruiter') {
-      // Recruiter email must be company name (matching the company field)
-      if (formData.company && emailPrefix !== formData.company.toLowerCase().replace(/\s+/g, '-')) {
-        setError(`Recruiter email must be ${formData.company.toLowerCase().replace(/\s+/g, '-')}@nexstep.com`);
-        return false;
-      }
     }
     
     if (formData.password.length < 6) {
@@ -292,23 +277,13 @@ const SignupPage = () => {
                   value={formData.email}
                   onChange={handleChange}
                   className="form-input" 
-                  placeholder={
-                    formData.role === 'Student' 
-                      ? '1234567890@nexstep.com' 
-                      : formData.role === 'Recruiter'
-                      ? `${formData.company ? formData.company.toLowerCase().replace(/\s+/g, '-') : 'company-name'}@nexstep.com`
-                      : 'name@nexstep.com'
-                  }
+                  placeholder="you@example.com"
                   style={{ paddingLeft: '3rem' }}
                   required
                 />
               </div>
               <p style={{ fontSize: '0.8rem', color: 'var(--text-gray)', marginTop: '0.5rem' }}>
-                {formData.role === 'Student' 
-                  ? 'Use your 10-digit student ID' 
-                  : formData.role === 'Recruiter'
-                  ? 'Use your company name as prefix'
-                  : 'Must end with @nexstep.com'}
+                Enter any valid email address
               </p>
             </div>
 

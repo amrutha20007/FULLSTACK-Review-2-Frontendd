@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import {
     LogOut, User, Briefcase, Users, BarChart3,
     Plus, Edit, Trash2, Eye, MapPin, DollarSign, Calendar,
-    TrendingUp, Building2, CheckCircle, Sun, Moon, X, Check, FileDown
+    TrendingUp, Building2, CheckCircle, Sun, Moon, X, Check, FileDown, Download, AlertCircle
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import NotificationBell from '../components/NotificationBell';
@@ -19,6 +19,9 @@ const EmployerDashboard = () => {
     const [showSuccess, setShowSuccess] = useState(false);
     const [successMessage, setSuccessMessage] = useState('');
     const [selectedApplication, setSelectedApplication] = useState(null);
+    const [studentProfiles, setStudentProfiles] = useState({});
+    const [showAlert, setShowAlert] = useState(false);
+    const [alertMessage, setAlertMessage] = useState('');
     const { theme, toggleTheme } = useTheme();
     const { sendNotification } = useNotifications();
 
@@ -33,23 +36,35 @@ const EmployerDashboard = () => {
         navigate('/');
     };
 
-    // Load jobs from localStorage
+    // Load jobs and student profiles from localStorage
     const [postedJobs, setPostedJobs] = useState([]);
     const [applications, setApplications] = useState([]);
 
     useEffect(() => {
         loadJobs();
         loadApplications();
+        loadStudentProfiles();
         // Listen for storage changes
         window.addEventListener('storage', () => {
             loadJobs();
             loadApplications();
+            loadStudentProfiles();
         });
         return () => window.removeEventListener('storage', () => {
             loadJobs();
             loadApplications();
+            loadStudentProfiles();
         });
     }, []);
+
+    const loadStudentProfiles = () => {
+        const profiles = JSON.parse(localStorage.getItem('studentProfiles') || '[]');
+        const profilesMap = {};
+        profiles.forEach(profile => {
+            profilesMap[profile.userId] = profile;
+        });
+        setStudentProfiles(profilesMap);
+    };
 
     const loadJobs = () => {
         const jobs = JSON.parse(localStorage.getItem('jobs') || '[]');
@@ -129,6 +144,29 @@ const EmployerDashboard = () => {
         const updatedJobs = jobs.filter(job => job.id !== jobId);
         localStorage.setItem('jobs', JSON.stringify(updatedJobs));
         loadJobs();
+    };
+
+    const handleDownloadResume = (studentId, resumeFileName) => {
+        const studentProfile = studentProfiles[studentId];
+        
+        if (!studentProfile || !studentProfile.resume) {
+            setAlertMessage('Resume not found for this student');
+            setShowAlert(true);
+            setTimeout(() => setShowAlert(false), 3000);
+            return;
+        }
+
+        // Create a link element and download the file
+        const link = document.createElement('a');
+        link.href = studentProfile.resume;
+        link.download = resumeFileName || `student_resume_${studentId}.pdf`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+
+        setAlertMessage('Resume downloaded successfully!');
+        setShowAlert(true);
+        setTimeout(() => setShowAlert(false), 3000);
     };
 
     const handleUpdateApplicationStatus = (applicationId, newStatus) => {
@@ -588,6 +626,22 @@ const EmployerDashboard = () => {
                     zIndex: 1000, padding: '2rem'
                 }} onClick={() => setSelectedApplication(null)}>
                     <div className="glass" style={{ maxWidth: '600px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '2rem' }} onClick={(e) => e.stopPropagation()}>
+                        {showAlert && (
+                            <div style={{
+                                background: 'linear-gradient(135deg, #10b981, #059669)',
+                                color: 'white',
+                                padding: '1rem',
+                                borderRadius: '8px',
+                                marginBottom: '1.5rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.8rem'
+                            }}>
+                                <AlertCircle size={20} />
+                                <span style={{ fontSize: '0.9rem' }}>{alertMessage}</span>
+                            </div>
+                        )}
+                        
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'start', marginBottom: '2rem' }}>
                             <h2 style={{ fontSize: '1.5rem' }}>Student Profile</h2>
                             <button 
@@ -601,14 +655,57 @@ const EmployerDashboard = () => {
                         
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem' }}>
-                                <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: '2rem' }}>
-                                    {selectedApplication.studentName ? selectedApplication.studentName.charAt(0).toUpperCase() : 'S'}
+                                <div style={{ 
+                                    width: '80px', 
+                                    height: '80px', 
+                                    borderRadius: '50%',
+                                    background: studentProfiles[selectedApplication.studentId]?.profilePicture 
+                                        ? `url(${studentProfiles[selectedApplication.studentId].profilePicture})`
+                                        : 'var(--primary)',
+                                    backgroundSize: 'cover',
+                                    backgroundPosition: 'center',
+                                    display: 'flex', 
+                                    alignItems: 'center', 
+                                    justifyContent: 'center', 
+                                    fontWeight: 600, 
+                                    fontSize: '2rem',
+                                    overflow: 'hidden'
+                                }}>
+                                    {!studentProfiles[selectedApplication.studentId]?.profilePicture && (
+                                        <span style={{ color: 'white' }}>
+                                            {selectedApplication.studentName ? selectedApplication.studentName.charAt(0).toUpperCase() : 'S'}
+                                        </span>
+                                    )}
                                 </div>
                                 <div>
                                     <h3 style={{ fontSize: '1.5rem', marginBottom: '0.3rem' }}>{selectedApplication.studentName || 'Student'}</h3>
                                     <p style={{ color: 'var(--text-gray)', fontSize: '0.95rem' }}>{selectedApplication.studentEmail}</p>
                                 </div>
                             </div>
+
+                            {/* Student Profile Card */}
+                            {studentProfiles[selectedApplication.studentId] && (
+                                <div className="glass-card" style={{ padding: '1.5rem' }}>
+                                    <h4 style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Student Details</h4>
+                                    <div style={{ display: 'grid', gap: '0.8rem' }}>
+                                        {studentProfiles[selectedApplication.studentId].title && (
+                                            <div><span style={{ color: 'var(--text-gray)', fontSize: '0.9rem' }}>Title:</span> <span style={{ fontWeight: 500 }}>{studentProfiles[selectedApplication.studentId].title}</span></div>
+                                        )}
+                                        {studentProfiles[selectedApplication.studentId].college && (
+                                            <div><span style={{ color: 'var(--text-gray)', fontSize: '0.9rem' }}>College:</span> <span style={{ fontWeight: 500 }}>{studentProfiles[selectedApplication.studentId].college}</span></div>
+                                        )}
+                                        {studentProfiles[selectedApplication.studentId].degree && (
+                                            <div><span style={{ color: 'var(--text-gray)', fontSize: '0.9rem' }}>Degree:</span> <span style={{ fontWeight: 500 }}>{studentProfiles[selectedApplication.studentId].degree}</span></div>
+                                        )}
+                                        {studentProfiles[selectedApplication.studentId].cgpa && (
+                                            <div><span style={{ color: 'var(--text-gray)', fontSize: '0.9rem' }}>CGPA:</span> <span style={{ fontWeight: 500 }}>{studentProfiles[selectedApplication.studentId].cgpa}</span></div>
+                                        )}
+                                        {studentProfiles[selectedApplication.studentId].phone && (
+                                            <div><span style={{ color: 'var(--text-gray)', fontSize: '0.9rem' }}>Phone:</span> <span style={{ fontWeight: 500 }}>{studentProfiles[selectedApplication.studentId].phone}</span></div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
 
                             <div className="glass-card" style={{ padding: '1.5rem' }}>
                                 <h4 style={{ fontSize: '1.1rem', marginBottom: '1rem' }}>Application Details</h4>
@@ -632,9 +729,26 @@ const EmployerDashboard = () => {
                                 </div>
                             )}
 
-                            <button className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
-                                <FileDown size={18} /> Download Resume
-                            </button>
+                            {studentProfiles[selectedApplication.studentId]?.resume ? (
+                                <button 
+                                    className="btn btn-primary" 
+                                    style={{ width: '100%', justifyContent: 'center' }}
+                                    onClick={() => handleDownloadResume(
+                                        selectedApplication.studentId, 
+                                        studentProfiles[selectedApplication.studentId]?.resumeFileName
+                                    )}
+                                >
+                                    <Download size={18} /> Download Resume
+                                </button>
+                            ) : (
+                                <button 
+                                    className="btn btn-outline" 
+                                    style={{ width: '100%', justifyContent: 'center', opacity: 0.6, cursor: 'not-allowed' }}
+                                    disabled
+                                >
+                                    <FileDown size={18} /> Resume Not Uploaded
+                                </button>
+                            )}
 
                             {selectedApplication.status === 'Under Review' && (
                                 <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>

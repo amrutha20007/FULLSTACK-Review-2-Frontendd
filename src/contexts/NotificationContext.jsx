@@ -112,6 +112,54 @@ export const NotificationProvider = ({ children }) => {
     });
   };
 
+  // Enhanced function to send application status update notification with email
+  const sendApplicationStatusNotification = async (applicationData) => {
+    const { recipientId, recipientEmail, studentName, jobTitle, companyName, newStatus, applicationId } = applicationData;
+    
+    // Send in-app notification
+    let message = '';
+    switch (newStatus) {
+      case 'Shortlisted':
+        message = `Congratulations! You've been shortlisted for ${jobTitle}`;
+        break;
+      case 'Interview Scheduled':
+        message = `Your interview for ${jobTitle} has been scheduled. Check details on your dashboard.`;
+        break;
+      case 'Offer Sent':
+        message = `You've received an offer for ${jobTitle}! View details on your dashboard.`;
+        break;
+      case 'Rejected':
+        message = `Your application for ${jobTitle} has been reviewed.`;
+        break;
+      default:
+        message = `Your application status for ${jobTitle} has been updated to: ${newStatus}`;
+    }
+
+    addNotification({
+      recipientId,
+      title: `Application Update - ${jobTitle}`,
+      message,
+      type: newStatus === 'Offer Sent' ? 'success' : newStatus === 'Rejected' ? 'warning' : 'info',
+      actionUrl: '/applications'
+    });
+
+    // Queue email notification
+    try {
+      const emailService = await import('../utils/emailNotificationService');
+      const emailData = emailService.formatStatusUpdateNotification({
+        studentEmail: recipientEmail,
+        studentName,
+        jobTitle,
+        newStatus,
+        applicationId,
+        companyName
+      });
+      emailService.queueEmailNotification(emailData);
+    } catch (error) {
+      console.error('Error queueing email notification:', error);
+    }
+  };
+
   // Get unread count
   const unreadCount = notifications.filter(n => !n.read).length;
 
@@ -125,6 +173,7 @@ export const NotificationProvider = ({ children }) => {
       deleteNotification,
       clearAllNotifications,
       sendNotification,
+      sendApplicationStatusNotification,
       loadNotifications
     }}>
       {children}
