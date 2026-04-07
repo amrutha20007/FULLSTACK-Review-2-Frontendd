@@ -8,29 +8,32 @@ import {
 import { useTheme } from '../contexts/ThemeContext';
 
 const Dashboard = () => {
-    const role = sessionStorage.getItem('userRole') || 'Student';
-    const email = sessionStorage.getItem('userEmail') || 'demo@user.com';
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const role = user ? user.role : 'STUDENT';
+    const email = user ? user.email : 'demo@user.com';
     const navigate = useNavigate();
     const { theme, toggleTheme } = useTheme();
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        localStorage.clear();
         navigate('/');
     };
 
     const getStats = () => {
         switch (role) {
-            case 'Admin': return [
+            case 'ADMIN': return [
                 { label: 'Total Users', value: '2,450', icon: Users, color: '#6366f1' },
                 { label: 'Platform Growth', value: '+12%', icon: TrendingUp, color: '#ec4899' },
                 { label: 'Active Jobs', value: '428', icon: LayoutDashboard, color: '#8b5cf6' }
             ];
-            case 'Student': return [
+            case 'STUDENT': return [
                 { label: 'Jobs Applied', value: '12', icon: FileText, color: '#10b981' },
                 { label: 'Interviews', value: '3', icon: Calendar, color: '#3b82f6' },
                 { label: 'Success Rate', value: '68%', icon: TrendingUp, color: '#f59e0b' }
             ];
-            case 'Recruiter': return [
+            case 'RECRUITER':
+            case 'EMPLOYER': return [
                 { label: 'Applications', value: '1,280', icon: Users, color: '#6366f1' },
                 { label: 'Postings', value: '5', icon: LayoutDashboard, color: '#ec4899' },
                 { label: 'Hired', value: '14', icon: TrendingUp, color: '#10b981' }
@@ -77,7 +80,7 @@ const Dashboard = () => {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3rem' }}>
                     <div>
                         <h1 style={{ fontSize: '1.8rem', marginBottom: '0.3rem' }}>Hello, {email.split('@')[0]}</h1>
-                        <p style={{ color: 'var(--text-gray)' }}>Welcome to your <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{role}</span> Dashboard</p>
+                        <p style={{ color: 'var(--text-gray)' }}>Welcome to your <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{(role === 'EMPLOYER' || role === 'RECRUITER') ? 'Recruiter' : role}</span> Dashboard</p>
                     </div>
                     <div style={{ display: 'flex', gap: '1.5rem', alignItems: 'center' }}>
                         <button 
@@ -101,7 +104,7 @@ const Dashboard = () => {
                             <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--primary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                                 <User size={18} />
                             </div>
-                            <span style={{ fontSize: '0.9rem' }}>{role} Profile</span>
+                            <span style={{ fontSize: '0.9rem' }}>{(role === 'EMPLOYER' || role === 'RECRUITER') ? 'Recruiter' : role} Profile</span>
                         </div>
                     </div>
                 </div>

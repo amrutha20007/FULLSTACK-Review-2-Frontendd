@@ -7,11 +7,14 @@ import {
 import { useTheme } from '../contexts/ThemeContext';
 import { useNotifications } from '../contexts/NotificationContext';
 import NotificationBell from '../components/NotificationBell';
+import { clearAuthToken, applicationAPI } from '../utils/apiService';
 
 const SavedJobs = () => {
-    const email = sessionStorage.getItem('userEmail') || 'student@demo.com';
-    const userId = sessionStorage.getItem('userId');
-    const userName = sessionStorage.getItem('userName') || email.split('@')[0];
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const email = user ? user.email : 'student@demo.com';
+    const userId = user ? user.id : null;
+    const userName = user ? user.fullName : email.split('@')[0];
     const navigate = useNavigate();
     const { theme, toggleTheme } = useTheme();
     const { sendNotification } = useNotifications();
@@ -20,14 +23,20 @@ const SavedJobs = () => {
     const [successMessage, setSuccessMessage] = useState('');
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        clearAuthToken();
         navigate('/');
     };
 
     useEffect(() => {
         loadSavedJobs();
+        // Listen for storage changes (other tabs)
         window.addEventListener('storage', loadSavedJobs);
-        return () => window.removeEventListener('storage', loadSavedJobs);
+        // Listen for internal storage updates (same tab)
+        window.addEventListener('storage-update', loadSavedJobs);
+        return () => {
+            window.removeEventListener('storage', loadSavedJobs);
+            window.removeEventListener('storage-update', loadSavedJobs);
+        };
     }, []);
 
     const loadSavedJobs = () => {
@@ -37,58 +46,29 @@ const SavedJobs = () => {
         setSavedJobs(mySavedJobs);
     };
 
-    const handleApply = (job) => {
-        // Check if already applied
-        const applications = JSON.parse(localStorage.getItem('applications') || '[]');
-        const alreadyApplied = applications.some(app => 
-            app.jobId === job.id && app.studentId === userId
-        );
-
-        if (alreadyApplied) {
-            setSuccessMessage('You have already applied to this job!');
+    const handleApply = async (job) => {
+        if (!userId) {
+            setSuccessMessage('Please login again to apply.');
             setShowSuccess(true);
             setTimeout(() => setShowSuccess(false), 3000);
             return;
         }
 
-        const application = {
-            id: Date.now().toString(),
-            jobId: job.id,
-            jobTitle: job.title,
-            company: job.company,
-            location: job.location,
-            salary: job.salary,
-            logo: job.logo,
-            studentId: userId,
-            studentEmail: email,
-            studentName: userName,
-            appliedDate: new Date().toISOString(),
-            status: 'Under Review',
-            statusColor: '#f59e0b',
-            examDate: job.examDate,
-            interviewDetails: job.interviewDetails,
-            mode: job.mode
-        };
+        try {
+            await applicationAPI.createApplication(job.id, userId, '');
+            // Dispatch event for other listeners in the same tab
+            window.dispatchEvent(new Event('storage-update'));
 
-        // Save to localStorage
-        applications.push(application);
-        localStorage.setItem('applications', JSON.stringify(applications));
-
-        // Send notification to recruiter
-        if (job.recruiterId) {
-            sendNotification({
-                recipientId: job.recruiterId,
-                title: 'New Application Received',
-                message: `${userName} applied for: ${job.title}`,
-                type: 'success',
-                actionUrl: '/dashboard'
-            });
+            // Show success message
+            setSuccessMessage('Job applied successfully!');
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
+        } catch (err) {
+            console.error('Failed to apply for job:', err);
+            setSuccessMessage('Failed to apply: ' + err.message);
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
         }
-
-        // Show success message
-        setSuccessMessage('Job applied successfully!');
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 3000);
     };
 
     return (
@@ -247,7 +227,7 @@ const SavedJobs = () => {
                                             {job.description}
                                         </p>
                                         <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap' }}>
-                                            {job.skills.map(skill => (
+                                            {(job.skills || []).map(skill => (
                                                 <span key={skill} className="glass-card" style={{ 
                                                     padding: '0.4rem 1rem', 
                                                     fontSize: '0.85rem',

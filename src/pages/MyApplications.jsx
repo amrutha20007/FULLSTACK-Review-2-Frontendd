@@ -6,31 +6,50 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import NotificationBell from '../components/NotificationBell';
+import { clearAuthToken, applicationAPI } from '../utils/apiService';
 
 const MyApplications = () => {
-    const email = sessionStorage.getItem('userEmail') || 'student@demo.com';
-    const userId = sessionStorage.getItem('userId');
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const email = user ? user.email : 'student@demo.com';
+    const userId = user ? user.id : null;
     const navigate = useNavigate();
     const [filter, setFilter] = useState('all');
     const [applications, setApplications] = useState([]);
     const { theme, toggleTheme } = useTheme();
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        clearAuthToken();
         navigate('/');
+    };
+
+    const loadApplications = async () => {
+        if (!userId) return;
+        try {
+            const myApps = await applicationAPI.getApplicationsByUser(userId);
+            setApplications(myApps);
+        } catch (err) {
+            console.error('Failed to load my applications:', err);
+        }
     };
 
     useEffect(() => {
         loadApplications();
+        
+        // Polling for real-time updates (every 30 seconds)
+        const pollInterval = setInterval(loadApplications, 30000);
+        
+        // Listen for storage changes (other tabs)
         window.addEventListener('storage', loadApplications);
-        return () => window.removeEventListener('storage', loadApplications);
+        // Listen for internal storage updates (same tab)
+        window.addEventListener('storage-update', loadApplications);
+        
+        return () => {
+            clearInterval(pollInterval);
+            window.removeEventListener('storage', loadApplications);
+            window.removeEventListener('storage-update', loadApplications);
+        };
     }, []);
-
-    const loadApplications = () => {
-        const allApplications = JSON.parse(localStorage.getItem('applications') || '[]');
-        const myApps = allApplications.filter(app => app.studentId === userId);
-        setApplications(myApps);
-    };
 
     const stats = [
         { label: 'Total Applications', value: applications.length.toString(), color: '#6366f1' },
@@ -183,7 +202,7 @@ const MyApplications = () => {
                                         <div style={{ display: 'flex', alignItems: 'center', gap: '1.5rem', marginBottom: '1rem', flexWrap: 'wrap' }}>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-gray)' }}>
                                                 <Building2 size={16} />
-                                                <span style={{ fontSize: '0.95rem' }}>{app.company}</span>
+                                                <span style={{ fontSize: '0.95rem' }}>{app.companyName}</span>
                                             </div>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--text-gray)' }}>
                                                 <MapPin size={16} />

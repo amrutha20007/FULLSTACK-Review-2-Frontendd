@@ -8,9 +8,11 @@ import { useTheme } from '../contexts/ThemeContext';
 import NotificationBell from '../components/NotificationBell';
 
 const Profile = () => {
-    const email = sessionStorage.getItem('userEmail') || 'student@demo.com';
-    const userId = sessionStorage.getItem('userId') || 'student1';
-    const userName = sessionStorage.getItem('userName') || 'Student';
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const email = user ? user.email : 'student@demo.com';
+    const userId = user ? user.id : 'student1';
+    const userName = user ? user.fullName : 'Student';
     const navigate = useNavigate();
     const [isEditing, setIsEditing] = useState(false);
     const [showAlert, setShowAlert] = useState(false);
@@ -20,7 +22,7 @@ const Profile = () => {
     const [profilePicturePreview, setProfilePicturePreview] = useState(null);
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        localStorage.clear();
         navigate('/');
     };
 
@@ -153,6 +155,9 @@ const Profile = () => {
         }
         
         localStorage.setItem('studentProfiles', JSON.stringify(allStudentProfiles));
+        
+        // Dispatch event for other listeners in the same tab
+        window.dispatchEvent(new Event('storage-update'));
         
         setIsEditing(false);
         setAlertMessage('Profile saved successfully!');

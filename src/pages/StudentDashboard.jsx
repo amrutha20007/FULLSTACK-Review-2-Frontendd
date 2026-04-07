@@ -8,11 +8,14 @@ import {
 import { useTheme } from '../contexts/ThemeContext';
 import NotificationBell from '../components/NotificationBell';
 import { useNotifications } from '../contexts/NotificationContext';
+import { clearAuthToken, jobAPI, applicationAPI } from '../utils/apiService';
 
 const StudentDashboard = () => {
-    const email = sessionStorage.getItem('userEmail') || 'student@demo.com';
-    const userId = sessionStorage.getItem('userId');
-    const userName = sessionStorage.getItem('userName') || email.split('@')[0];
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const email = user ? user.email : 'student@demo.com';
+    const userId = user ? user.id : null;
+    const userName = user ? user.fullName : email.split('@')[0];
     const navigate = useNavigate();
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedFilter, setSelectedFilter] = useState('all');
@@ -22,7 +25,7 @@ const StudentDashboard = () => {
     const { sendNotification } = useNotifications();
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        clearAuthToken();
         navigate('/');
     };
 
@@ -32,31 +35,46 @@ const StudentDashboard = () => {
     const [savedJobs, setSavedJobs] = useState([]);
 
     useEffect(() => {
-        loadJobs();
-        loadMyApplications();
-        loadSavedJobs();
-        // Listen for storage changes
-        window.addEventListener('storage', () => {
+        const handleSync = () => {
             loadJobs();
             loadMyApplications();
             loadSavedJobs();
-        });
-        return () => window.removeEventListener('storage', () => {
-            loadJobs();
-            loadMyApplications();
-            loadSavedJobs();
-        });
+        };
+
+        handleSync();
+        
+        // Polling for real-time updates (every 30 seconds)
+        const pollInterval = setInterval(handleSync, 30000);
+        
+        // Listen for storage changes (other tabs)
+        window.addEventListener('storage', handleSync);
+        // Listen for internal storage updates (same tab)
+        window.addEventListener('storage-update', handleSync);
+        
+        return () => {
+            clearInterval(pollInterval);
+            window.removeEventListener('storage', handleSync);
+            window.removeEventListener('storage-update', handleSync);
+        };
     }, []);
 
-    const loadJobs = () => {
-        const allJobs = JSON.parse(localStorage.getItem('jobs') || '[]');
-        setJobs(allJobs);
+    const loadJobs = async () => {
+        try {
+            const allJobs = await jobAPI.getAllJobs();
+            setJobs(allJobs);
+        } catch (err) {
+            console.error('Failed to load jobs:', err);
+        }
     };
 
-    const loadMyApplications = () => {
-        const allApplications = JSON.parse(localStorage.getItem('applications') || '[]');
-        const myApps = allApplications.filter(app => app.studentId === userId);
-        setMyApplications(myApps);
+    const loadMyApplications = async () => {
+        if (!userId) return;
+        try {
+            const myApps = await applicationAPI.getApplicationsByUser(userId);
+            setMyApplications(myApps);
+        } catch (err) {
+            console.error('Failed to load my applications:', err);
+        }
     };
 
     const loadSavedJobs = () => {
@@ -92,6 +110,8 @@ const StudentDashboard = () => {
         allSavedJobs.push(savedJob);
         localStorage.setItem('savedJobs', JSON.stringify(allSavedJobs));
         loadSavedJobs();
+        // Dispatch event for other listeners in the same tab
+        window.dispatchEvent(new Event('storage-update'));
 
         // Send notification to recruiter
         if (job.recruiterId) {
@@ -109,7 +129,7 @@ const StudentDashboard = () => {
         setTimeout(() => setShowSuccess(false), 3000);
     };
 
-    const handleApply = (job) => {
+    const handleApply = async (job) => {
         // Check if already applied
         const alreadyApplied = myApplications.some(app => app.jobId === job.id);
         if (alreadyApplied) {
@@ -119,48 +139,35 @@ const StudentDashboard = () => {
             return;
         }
 
-        const application = {
-            id: Date.now().toString(),
-            jobId: job.id,
-            jobTitle: job.title,
-            company: job.company,
-            location: job.location,
-            salary: job.salary,
-            logo: job.logo,
-            studentId: userId,
-            studentEmail: email,
-            studentName: sessionStorage.getItem('userName') || email.split('@')[0],
-            appliedDate: new Date().toISOString(),
-            status: 'Under Review',
-            statusColor: '#f59e0b',
-            examDate: job.examDate,
-            interviewDetails: job.interviewDetails,
-            mode: job.mode
-        };
-
-        // Save to localStorage
-        const applications = JSON.parse(localStorage.getItem('applications') || '[]');
-        applications.push(application);
-        localStorage.setItem('applications', JSON.stringify(applications));
-
-        // Reload applications
-        loadMyApplications();
-
-        // Send notification to recruiter
-        if (job.recruiterId) {
-            sendNotification({
-                recipientId: job.recruiterId,
-                title: 'New Application Received',
-                message: `${userName} applied for: ${job.title}`,
-                type: 'success',
-                actionUrl: '/dashboard'
-            });
+        if (!userId) {
+            setSuccessMessage('Please login again to apply.');
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
+            return;
         }
 
-        // Show success message
-        setSuccessMessage('Job applied successfully!');
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 3000);
+        try {
+            await applicationAPI.createApplication(job.id, userId, '');
+            
+            // Reload from server
+            loadJobs();
+            loadMyApplications();
+            
+            // Dispatch event for other tabs
+            window.dispatchEvent(new Event('storage-update'));
+
+            // Send notification to recruiter (if we have recruiterId info)
+            // Note: JobDTO might not have publisher's ID directly, but backend handles notifications usually
+            
+            setSuccessMessage('Job applied successfully!');
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
+        } catch (err) {
+            console.error('Failed to apply for job:', err);
+            setSuccessMessage('Failed to apply: ' + err.message);
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
+        }
     };
 
     const stats = [
@@ -170,9 +177,15 @@ const StudentDashboard = () => {
     ];
 
     const filteredJobs = jobs.filter(job => {
-        const matchesSearch = job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            job.company.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            job.location.toLowerCase().includes(searchQuery.toLowerCase());
+        if (!job) return false;
+        
+        const title = job.title || '';
+        const company = job.company || '';
+        const location = job.location || '';
+        
+        const matchesSearch = title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            company.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            location.toLowerCase().includes(searchQuery.toLowerCase());
         
         const matchesFilter = selectedFilter === 'all' || 
                              (selectedFilter === 'fulltime' && job.type === 'Full-time') ||

@@ -43,7 +43,7 @@
   --demo-content-bg: rgba(251, 191, 36, 0.08);
   --demo-content-border: rgba(251, 191, 36, 0.3);
   --student-accent: #06b6d4;
-  --employer-accent: #f59e0b;
+  --recruiter-accent: #f59e0b;
   --officer-accent: #8b5cf6;
   --admin-accent: #ec4899;
 }
@@ -90,7 +90,7 @@
   --demo-content-bg: rgba(245, 158, 11, 0.08);
   --demo-content-border: rgba(245, 158, 11, 0.35);
   --student-accent: #06b6d4;
-  --employer-accent: #f59e0b;
+  --recruiter-accent: #f59e0b;
   --officer-accent: #8b5cf6;
   --admin-accent: #ec4899;
 }

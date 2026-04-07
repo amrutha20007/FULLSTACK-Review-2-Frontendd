@@ -4,7 +4,7 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
 import StudentDashboard from './pages/StudentDashboard';
-import EmployerDashboard from './pages/EmployerDashboard';
+import RecruiterDashboard from './pages/RecruiterDashboard';
 import PlacementOfficerDashboard from './pages/PlacementOfficerDashboard';
 import AdminDashboard from './pages/AdminDashboard';
 import MyApplications from './pages/MyApplications';
@@ -15,13 +15,14 @@ import './index.css';
 
 // Protected Route Component
 const ProtectedRoute = ({ children, allowedRoles }) => {
-  const userRole = sessionStorage.getItem('userRole');
+  const userJson = localStorage.getItem('user');
+  const user = userJson ? JSON.parse(userJson) : null;
   
-  if (!userRole) {
+  if (!user || !user.role) {
     return <Navigate to="/login" replace />;
   }
   
-  if (allowedRoles && !allowedRoles.includes(userRole)) {
+  if (allowedRoles && !allowedRoles.includes(user.role)) {
     return <Navigate to="/login" replace />;
   }
   
@@ -30,16 +31,19 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 
 // Role-based Dashboard Router
 const RoleBasedDashboard = () => {
-  const userRole = sessionStorage.getItem('userRole');
+  const userJson = localStorage.getItem('user');
+  const user = userJson ? JSON.parse(userJson) : null;
+  const userRole = user ? user.role : null;
   
   switch(userRole) {
-    case 'Student':
+    case 'STUDENT':
       return <StudentDashboard />;
-    case 'Recruiter':
-      return <EmployerDashboard />;
-    case 'Placement Officer':
+    case 'RECRUITER':
+    case 'EMPLOYER': // Support existing sessions
+      return <RecruiterDashboard />;
+    case 'PLACEMENT_OFFICER':
       return <PlacementOfficerDashboard />;
-    case 'Admin':
+    case 'ADMIN':
       return <AdminDashboard />;
     default:
       return <Navigate to="/login" replace />;
@@ -66,7 +70,7 @@ function App() {
           <Route 
             path="/applications" 
             element={
-              <ProtectedRoute allowedRoles={['Student']}>
+              <ProtectedRoute allowedRoles={['STUDENT']}>
                 <MyApplications />
               </ProtectedRoute>
             } 
@@ -74,7 +78,7 @@ function App() {
           <Route 
             path="/saved-jobs" 
             element={
-              <ProtectedRoute allowedRoles={['Student']}>
+              <ProtectedRoute allowedRoles={['STUDENT']}>
                 <SavedJobs />
               </ProtectedRoute>
             } 
@@ -82,7 +86,7 @@ function App() {
           <Route 
             path="/interviews" 
             element={
-              <ProtectedRoute allowedRoles={['Student']}>
+              <ProtectedRoute allowedRoles={['STUDENT']}>
                 <Interviews />
               </ProtectedRoute>
             } 
@@ -90,7 +94,7 @@ function App() {
           <Route 
             path="/profile" 
             element={
-              <ProtectedRoute allowedRoles={['Student']}>
+              <ProtectedRoute allowedRoles={['STUDENT']}>
                 <Profile />
               </ProtectedRoute>
             } 

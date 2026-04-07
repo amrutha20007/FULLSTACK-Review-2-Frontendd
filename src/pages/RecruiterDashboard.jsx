@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     LogOut, User, Briefcase, Users, BarChart3,
@@ -8,11 +8,14 @@ import {
 import { useTheme } from '../contexts/ThemeContext';
 import NotificationBell from '../components/NotificationBell';
 import { useNotifications } from '../contexts/NotificationContext';
+import { clearAuthToken, jobAPI, applicationAPI } from '../utils/apiService';
 
-const EmployerDashboard = () => {
-    const email = sessionStorage.getItem('userEmail') || 'recruiter@demo.com';
-    const userId = sessionStorage.getItem('userId');
-    const companyName = sessionStorage.getItem('userCompany') || email.split('@')[0];
+const RecruiterDashboard = () => {
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const email = user ? user.email : 'recruiter@demo.com';
+    const userId = user ? user.id : null;
+    const companyName = user ? user.companyName : email.split('@')[0];
     const navigate = useNavigate();
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [activeTab, setActiveTab] = useState('jobs');
@@ -32,7 +35,7 @@ const EmployerDashboard = () => {
     });
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        clearAuthToken();
         navigate('/');
     };
 
@@ -41,20 +44,27 @@ const EmployerDashboard = () => {
     const [applications, setApplications] = useState([]);
 
     useEffect(() => {
-        loadJobs();
-        loadApplications();
-        loadStudentProfiles();
-        // Listen for storage changes
-        window.addEventListener('storage', () => {
+        const handleSync = () => {
             loadJobs();
             loadApplications();
             loadStudentProfiles();
-        });
-        return () => window.removeEventListener('storage', () => {
-            loadJobs();
-            loadApplications();
-            loadStudentProfiles();
-        });
+        };
+
+        handleSync();
+        
+        // Polling for real-time updates (every 30 seconds)
+        const pollInterval = setInterval(handleSync, 30000);
+        
+        // Listen for storage changes (other tabs)
+        window.addEventListener('storage', handleSync);
+        // Listen for internal storage updates (same tab)
+        window.addEventListener('storage-update', handleSync);
+        
+        return () => {
+            clearInterval(pollInterval);
+            window.removeEventListener('storage', handleSync);
+            window.removeEventListener('storage-update', handleSync);
+        };
     }, []);
 
     const loadStudentProfiles = () => {
@@ -66,18 +76,24 @@ const EmployerDashboard = () => {
         setStudentProfiles(profilesMap);
     };
 
-    const loadJobs = () => {
-        const jobs = JSON.parse(localStorage.getItem('jobs') || '[]');
-        const myJobs = jobs.filter(job => job.recruiterId === userId);
-        setPostedJobs(myJobs);
+    const loadJobs = async () => {
+        if (!userId) return;
+        try {
+            const myJobs = await jobAPI.getJobsByRecruiter(userId);
+            setPostedJobs(myJobs);
+        } catch (err) {
+            console.error('Failed to load recruiter jobs:', err);
+        }
     };
 
-    const loadApplications = () => {
-        const allApplications = JSON.parse(localStorage.getItem('applications') || '[]');
-        const jobs = JSON.parse(localStorage.getItem('jobs') || '[]');
-        const myJobIds = jobs.filter(job => job.recruiterId === userId).map(job => job.id);
-        const myApplications = allApplications.filter(app => myJobIds.includes(app.jobId));
-        setApplications(myApplications);
+    const loadApplications = async () => {
+        if (!userId) return;
+        try {
+            const myApplications = await applicationAPI.getApplicationsByRecruiter(userId);
+            setApplications(myApplications);
+        } catch (err) {
+            console.error('Failed to load applications:', err);
+        }
     };
 
     const stats = [
@@ -93,57 +109,50 @@ const EmployerDashboard = () => {
         return { bg: 'rgba(245,158,11,0.1)', color: '#f59e0b' };
     };
 
-    const handleCreateJob = (e) => {
+    const handleCreateJob = async (e) => {
         e.preventDefault();
-        const companyName = sessionStorage.getItem('userCompany') || email.split('@')[0];
-        const job = {
-            id: Date.now().toString(),
+        const finalCompanyName = companyName || email.split('@')[0];
+        const jobData = {
             title: newJob.title,
             location: newJob.location,
-            type: newJob.type,
-            salary: newJob.salary,
+            salary: parseFloat(newJob.salary.replace(/[^0-9.]/g, '')) || 0,
             description: newJob.description,
-            skills: newJob.skills.split(',').map(s => s.trim()).filter(s => s),
-            posted: 'Just now',
-            postedDate: new Date().toISOString(),
-            applications: 0,
-            status: 'Active',
-            deadline: newJob.deadline,
-            examDate: newJob.examDate,
-            interviewDetails: newJob.interviewDetails,
-            mode: newJob.mode,
-            company: companyName,
-            logo: '🏢',
-            recruiterId: userId,
-            recruiterEmail: email
+            company: finalCompanyName,
+            active: true
         };
         
-        // Save to localStorage
-        const jobs = JSON.parse(localStorage.getItem('jobs') || '[]');
-        jobs.unshift(job);
-        localStorage.setItem('jobs', JSON.stringify(jobs));
-        
-        // Reload jobs
-        loadJobs();
-        
-        setShowCreateModal(false);
-        setNewJob({ 
-            title: '', location: '', type: 'Full-time', 
-            salary: '', description: '', skills: '', deadline: '',
-            examDate: '', interviewDetails: '', mode: 'Online'
-        });
-        
-        // Show success message
-        setSuccessMessage('Job successfully posted!');
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 3000);
+        try {
+            await jobAPI.createJob(jobData, userId);
+            
+            // Reload jobs from server
+            loadJobs();
+            
+            // Dispatch event for other tabs
+            window.dispatchEvent(new Event('storage-update'));
+            
+            setShowCreateModal(false);
+            setNewJob({ 
+                title: '', location: '', type: 'Full-time', 
+                salary: '', description: '', skills: '', deadline: '',
+                examDate: '', interviewDetails: '', mode: 'Online'
+            });
+            
+            setSuccessMessage('Job successfully posted!');
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
+        } catch (err) {
+            console.error('Failed to create job:', err);
+        }
     };
 
-    const handleDeleteJob = (jobId) => {
-        const jobs = JSON.parse(localStorage.getItem('jobs') || '[]');
-        const updatedJobs = jobs.filter(job => job.id !== jobId);
-        localStorage.setItem('jobs', JSON.stringify(updatedJobs));
-        loadJobs();
+    const handleDeleteJob = async (jobId) => {
+        try {
+            await jobAPI.deleteJob(jobId);
+            loadJobs();
+            window.dispatchEvent(new Event('storage-update'));
+        } catch (err) {
+            console.error('Failed to delete job:', err);
+        }
     };
 
     const handleDownloadResume = (studentId, resumeFileName) => {
@@ -169,49 +178,38 @@ const EmployerDashboard = () => {
         setTimeout(() => setShowAlert(false), 3000);
     };
 
-    const handleUpdateApplicationStatus = (applicationId, newStatus) => {
-        const allApplications = JSON.parse(localStorage.getItem('applications') || '[]');
-        let updatedApplication = null;
-        
-        const updatedApplications = allApplications.map(app => {
-            if (app.id === applicationId) {
-                updatedApplication = { ...app, status: newStatus, statusColor: newStatus === 'Interview Scheduled' ? '#3b82f6' : newStatus === 'Rejected' ? '#ef4444' : app.statusColor };
-                return updatedApplication;
-            }
-            return app;
-        });
-        
-        localStorage.setItem('applications', JSON.stringify(updatedApplications));
-        loadApplications();
-        
-        // Send notification to student
-        if (updatedApplication && updatedApplication.studentId) {
-            let notificationType = 'info';
-            let notificationMessage = '';
+    const handleUpdateApplicationStatus = async (applicationId, newStatus) => {
+        try {
+            const updatedApplication = await applicationAPI.updateApplicationStatus(applicationId, newStatus);
+            loadApplications();
+            window.dispatchEvent(new Event('storage-update'));
             
-            if (newStatus === 'Accepted' || newStatus === 'Interview Scheduled') {
-                notificationType = 'success';
-                notificationMessage = `Great news! Your application for ${updatedApplication.jobTitle} has been ${newStatus.toLowerCase()}`;
-            } else if (newStatus === 'Rejected') {
-                notificationType = 'error';
-                notificationMessage = `Your application for ${updatedApplication.jobTitle} has been ${newStatus.toLowerCase()}`;
-            } else {
-                notificationMessage = `Your application status for ${updatedApplication.jobTitle} has been updated to: ${newStatus}`;
+            // Send notification to student
+            if (updatedApplication && updatedApplication.userId) {
+                let notificationType = 'info';
+                let notificationMessage = `Your application status for ${updatedApplication.jobTitle} has been updated to: ${newStatus}`;
+                
+                if (newStatus.toUpperCase() === 'ACCEPTED' || newStatus.toUpperCase() === 'INTERVIEW SCHEDULED') {
+                    notificationType = 'success';
+                } else if (newStatus.toUpperCase() === 'REJECTED') {
+                    notificationType = 'error';
+                }
+                
+                sendNotification({
+                    recipientId: updatedApplication.userId,
+                    title: 'Application Status Update',
+                    message: notificationMessage,
+                    type: notificationType,
+                    actionUrl: '/applications'
+                });
             }
             
-            sendNotification({
-                recipientId: updatedApplication.studentId,
-                title: 'Application Status Update',
-                message: notificationMessage,
-                type: notificationType,
-                actionUrl: '/applications'
-            });
+            setSuccessMessage(`Application ${newStatus.toLowerCase()}!`);
+            setShowSuccess(true);
+            setTimeout(() => setShowSuccess(false), 3000);
+        } catch (err) {
+            console.error('Failed to update application status:', err);
         }
-        
-        // Show success message
-        setSuccessMessage(`Application ${newStatus.toLowerCase()}!`);
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 3000);
     };
 
     const navItems = [
@@ -782,4 +780,4 @@ const EmployerDashboard = () => {
     );
 };
 
-export default EmployerDashboard;
+export default RecruiterDashboard;

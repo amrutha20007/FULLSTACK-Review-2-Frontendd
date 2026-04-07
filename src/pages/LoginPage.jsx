@@ -3,37 +3,19 @@ import { useNavigate, Link } from 'react-router-dom';
 import { Lock, Mail, ChevronRight, GraduationCap, Briefcase, Building2, ShieldCheck, AlertCircle, ArrowLeft, Sun, Moon, CheckCircle } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import CustomCaptcha from '../components/CustomCaptcha';
-
-// Initialize demo users in localStorage (only if no users exist)
-const initializeDemoUsers = () => {
-  const existingUsers = JSON.parse(localStorage.getItem('users') || '[]');
-  
-  // Only initialize if there are no users
-  if (existingUsers.length === 0) {
-    const demoUsers = [
-      { id: '1', email: 'student@demo.com', password: 'student123', role: 'Student', name: 'Demo Student' },
-      { id: '2', email: 'recruiter@demo.com', password: 'recruiter123', role: 'Recruiter', name: 'Demo Recruiter' },
-      { id: '3', email: 'officer@demo.com', password: 'officer123', role: 'Placement Officer', name: 'Demo Officer' },
-      { id: '4', email: 'admin@demo.com', password: 'admin123', role: 'Admin', name: 'Demo Admin' }
-    ];
-    localStorage.setItem('users', JSON.stringify(demoUsers));
-  }
-};
+import { authAPI, setAuthToken } from '../utils/apiService';
 
 const LoginPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [activeRole, setActiveRole] = useState('Student');
+  const [activeRole, setActiveRole] = useState('STUDENT');
   const [error, setError] = useState('');
   const [isRobot, setIsRobot] = useState(false);
   const [captchaVerified, setCaptchaVerified] = useState(false);
   const [showCaptcha, setShowCaptcha] = useState(false);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
-
-  useEffect(() => {
-    initializeDemoUsers();
-  }, []);
 
   // Reset captcha state when role changes
   useEffect(() => {
@@ -42,7 +24,7 @@ const LoginPage = () => {
   }, [activeRole]);
 
   const handleRobotCheckbox = () => {
-    if (activeRole === 'Student') {
+    if (activeRole === 'STUDENT') {
       // For Student role, show CAPTCHA popup
       if (!isRobot) {
         setShowCaptcha(true);
@@ -70,7 +52,7 @@ const LoginPage = () => {
     setCaptchaVerified(false);
   };
 
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -81,60 +63,46 @@ const LoginPage = () => {
     }
 
     // For Student role, ensure CAPTCHA was verified
-    if (activeRole === 'Student' && !captchaVerified) {
+    if (activeRole === 'STUDENT' && !captchaVerified) {
       setError('Please complete the CAPTCHA verification.');
       return;
     }
 
-    // Get users from localStorage
-    const users = JSON.parse(localStorage.getItem('users') || '[]');
-    
-    // Find user with matching email and password (email is case-insensitive)
-    const user = users.find(u => u.email === email.toLowerCase().trim() && u.password === password);
-    
-    if (user) {
-      // Check if role matches (if you want strict role checking)
-      if (user.role !== activeRole) {
-        setError(`This account is registered as ${user.role}, not ${activeRole}. Please select the correct role.`);
-        return;
-      }
+    try {
+      setLoading(true);
+      const response = await authAPI.login(email, password, activeRole);
       
-      // Store user session
-      sessionStorage.setItem('userRole', user.role);
-      sessionStorage.setItem('userEmail', user.email);
-      sessionStorage.setItem('userName', user.name);
-      sessionStorage.setItem('userId', user.id);
-      if (user.company) {
-        sessionStorage.setItem('userCompany', user.company);
+      if (response.success) {
+        // Store token and user info
+        setAuthToken(response.token);
+        localStorage.setItem('user', JSON.stringify(response.user));
+        localStorage.setItem('refreshToken', response.refreshToken);
+
+        // Track unique users for Admin/Officer dashboards
+        const users = JSON.parse(localStorage.getItem('users') || '[]');
+        if (!users.find(u => u.email === response.user.email)) {
+            users.push(response.user);
+            localStorage.setItem('users', JSON.stringify(users));
+        }
+        
+        // Navigate to dashboard
+        navigate('/dashboard');
+      } else {
+        setError(response.message || 'Login failed');
       }
-      
-      // Navigate to dashboard
-      navigate('/dashboard');
-    } else {
-      setError('Invalid email or password. Please try again.');
+    } catch (err) {
+      setError(err.message || 'An error occurred during login');
+    } finally {
+      setLoading(false);
     }
   };
 
   const roles = [
-    { id: 'Student', icon: GraduationCap, label: 'Student', desc: 'Apply for your dream jobs' },
-    { id: 'Recruiter', icon: Building2, label: 'Recruiter', desc: 'Find top talent for your company' },
-    { id: 'Placement Officer', icon: Briefcase, label: 'Officer', desc: 'Manage placements & reports' },
-    { id: 'Admin', icon: ShieldCheck, label: 'Admin', desc: 'System control & settings' }
+    { id: 'STUDENT', icon: GraduationCap, label: 'Student', desc: 'Apply for your dream jobs' },
+    { id: 'RECRUITER', icon: Building2, label: 'Recruiter', desc: 'Find top talent for your company' },
+    { id: 'PLACEMENT_OFFICER', icon: Briefcase, label: 'Officer', desc: 'Manage placements & reports' },
+    { id: 'ADMIN', icon: ShieldCheck, label: 'Admin', desc: 'System control & settings' }
   ];
-
-  const demoCredentials = {
-    'Student': { email: 'student@demo.com', pass: 'student123' },
-    'Recruiter': { email: 'recruiter@demo.com', pass: 'recruiter123' },
-    'Placement Officer': { email: 'officer@demo.com', pass: 'officer123' },
-    'Admin': { email: 'admin@demo.com', pass: 'admin123' }
-  };
-
-  const fillDemo = (roleId) => {
-    setActiveRole(roleId);
-    setEmail(demoCredentials[roleId].email);
-    setPassword(demoCredentials[roleId].pass);
-    setError('');
-  };
 
   return (
     <div className="flex-center" style={{ minHeight: '100vh', padding: '2rem', background: 'var(--bg-primary)', position: 'relative' }}>
@@ -200,7 +168,7 @@ const LoginPage = () => {
         <div style={{ padding: '4rem' }}>
           <div style={{ marginBottom: '3rem' }}>
             <h2 style={{ fontSize: '2rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>Welcome Back</h2>
-            <p style={{ color: 'var(--text-gray)' }}>Login as <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{activeRole}</span> to continue</p>
+            <p style={{ color: 'var(--text-gray)' }}>Login as <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{roles.find(r => r.id === activeRole)?.label}</span> to continue</p>
           </div>
 
           {error && (
@@ -287,7 +255,7 @@ const LoginPage = () => {
               >
                 I am not a robot
               </label>
-              {activeRole === 'Student' && isRobot && (
+              {activeRole === 'STUDENT' && isRobot && (
                 <CheckCircle size={20} style={{ color: '#10b981', marginLeft: 'auto' }} />
               )}
             </div>
@@ -299,8 +267,8 @@ const LoginPage = () => {
               <a href="#" style={{ fontSize: '0.9rem', color: 'var(--primary)', textDecoration: 'none' }}>Forgot password?</a>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '1rem' }}>
-              Sign In <ChevronRight size={20} />
+            <button type="submit" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '1rem' }} disabled={loading}>
+              {loading ? 'Signing In...' : 'Sign In'} <ChevronRight size={20} />
             </button>
           </form>
 

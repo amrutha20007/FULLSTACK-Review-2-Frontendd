@@ -2,26 +2,29 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Lock, Mail, ChevronRight, GraduationCap, Briefcase, Building2, ShieldCheck, AlertCircle, User, CheckCircle2, ArrowLeft, Sun, Moon } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import { authAPI, setAuthToken } from '../utils/apiService';
 
 const SignupPage = () => {
   const [formData, setFormData] = useState({
-    name: '',
+    fullName: '',
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'Student',
-    company: ''
+    role: 'STUDENT',
+    phone: '',
+    companyName: ''
   });
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const { theme, toggleTheme } = useTheme();
 
   const roles = [
-    { id: 'Student', icon: GraduationCap, label: 'Student', desc: 'Apply for your dream jobs' },
-    { id: 'Recruiter', icon: Building2, label: 'Recruiter', desc: 'Find top talent for your company' },
-    { id: 'Placement Officer', icon: Briefcase, label: 'Officer', desc: 'Manage placements & reports' },
-    { id: 'Admin', icon: ShieldCheck, label: 'Admin', desc: 'System control & settings' }
+    { id: 'STUDENT', icon: GraduationCap, label: 'Student', desc: 'Apply for your dream jobs' },
+    { id: 'RECRUITER', icon: Building2, label: 'Recruiter', desc: 'Find top talent for your company' },
+    { id: 'PLACEMENT_OFFICER', icon: Briefcase, label: 'Officer', desc: 'Manage placements & reports' },
+    { id: 'ADMIN', icon: ShieldCheck, label: 'Admin', desc: 'System control & settings' }
   ];
 
   const handleChange = (e) => {
@@ -33,11 +36,11 @@ const SignupPage = () => {
   };
 
   const validateForm = () => {
-    if (!formData.name.trim()) {
+    if (!formData.fullName.trim()) {
       setError('Please enter your name');
       return false;
     }
-    if (formData.role === 'Recruiter' && !formData.company.trim()) {
+    if (formData.role === 'RECRUITER' && !formData.companyName.trim()) {
       setError('Please enter your company name');
       return false;
     }
@@ -64,7 +67,7 @@ const SignupPage = () => {
     return true;
   };
 
-  const handleSignup = (e) => {
+  const handleSignup = async (e) => {
     e.preventDefault();
     setError('');
 
@@ -72,45 +75,44 @@ const SignupPage = () => {
       return;
     }
 
-    // Get existing users from localStorage
-    const users = JSON.parse(localStorage.getItem('users') || '[]');
-    
-    // Check if email already exists
-    const existingUser = users.find(u => u.email.toLowerCase() === formData.email.toLowerCase());
-    if (existingUser) {
-      setError('An account with this email already exists. Please login instead.');
-      return;
-    }
+    try {
+      setLoading(true);
+      const response = await authAPI.signup(
+        formData.email,
+        formData.password,
+        formData.fullName,
+        formData.role,
+        formData.phone,
+        formData.companyName
+      );
 
-    // Create new user
-    const newUser = {
-      id: Date.now().toString(),
-      name: formData.name.trim(),
-      email: formData.email.toLowerCase().trim(),
-      password: formData.password,
-      role: formData.role,
-      company: formData.company.trim() || '',
-      createdAt: new Date().toISOString()
-    };
+      if (response.success) {
+        // Store token and user info
+        setAuthToken(response.token);
+        localStorage.setItem('user', JSON.stringify(response.user));
+        localStorage.setItem('refreshToken', response.refreshToken);
+        
+        // Track unique users for Admin/Officer dashboards
+        const users = JSON.parse(localStorage.getItem('users') || '[]');
+        if (!users.find(u => u.email === response.user.email)) {
+            users.push(response.user);
+            localStorage.setItem('users', JSON.stringify(users));
+        }
 
-    // Add user to localStorage
-    users.push(newUser);
-    localStorage.setItem('users', JSON.stringify(users));
+        setSuccess(true);
 
-    // Show success message
-    setSuccess(true);
-
-    // Auto-login and redirect after 1.5 seconds
-    setTimeout(() => {
-      sessionStorage.setItem('userRole', newUser.role);
-      sessionStorage.setItem('userEmail', newUser.email);
-      sessionStorage.setItem('userName', newUser.name);
-      sessionStorage.setItem('userId', newUser.id);
-      if (newUser.company) {
-        sessionStorage.setItem('userCompany', newUser.company);
+        // Auto-redirect after 1.5 seconds
+        setTimeout(() => {
+          navigate('/dashboard');
+        }, 1500);
+      } else {
+        setError(response.message || 'Signup failed');
       }
-      navigate('/dashboard');
-    }, 1500);
+    } catch (err) {
+      setError(err.message || 'An error occurred during signup');
+    } finally {
+      setLoading(false);
+    }
   };
 
   if (success) {
@@ -197,7 +199,6 @@ const SignupPage = () => {
               </div>
             ))}
           </div>
-
           <div style={{ marginTop: '2rem', padding: '1rem', background: 'rgba(16, 185, 129, 0.1)', borderRadius: '8px', border: '1px solid rgba(16, 185, 129, 0.3)' }}>
             <p style={{ fontSize: '0.8rem', color: '#10b981', lineHeight: 1.6 }}>
               <strong>✓ Free forever</strong><br />
@@ -206,12 +207,12 @@ const SignupPage = () => {
             </p>
           </div>
         </div>
-
+        
         {/* Right Side - Signup Form */}
         <div style={{ padding: '4rem' }}>
           <div style={{ marginBottom: '3rem' }}>
             <h2 style={{ fontSize: '2rem', marginBottom: '0.5rem', color: 'var(--text-primary)' }}>Create Account</h2>
-            <p style={{ color: 'var(--text-gray)' }}>Sign up as <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{formData.role}</span></p>
+            <p style={{ color: 'var(--text-gray)' }}>Sign up as <span style={{ color: 'var(--primary)', fontWeight: 600 }}>{roles.find(r => r.id === formData.role)?.label}</span></p>
           </div>
 
           {error && (
@@ -237,8 +238,8 @@ const SignupPage = () => {
                 <User size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-gray)' }} />
                 <input 
                   type="text" 
-                  name="name"
-                  value={formData.name}
+                  name="fullName"
+                  value={formData.fullName}
                   onChange={handleChange}
                   className="form-input" 
                   placeholder="John Doe" 
@@ -248,15 +249,15 @@ const SignupPage = () => {
               </div>
             </div>
 
-            {formData.role === 'Recruiter' && (
+            {formData.role === 'RECRUITER' && (
               <div className="form-group">
                 <label className="form-label">Company Name</label>
                 <div style={{ position: 'relative' }}>
                   <Building2 size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-gray)' }} />
                   <input 
                     type="text" 
-                    name="company"
-                    value={formData.company}
+                    name="companyName"
+                    value={formData.companyName}
                     onChange={handleChange}
                     className="form-input" 
                     placeholder="e.g., TechCorp" 
@@ -328,8 +329,8 @@ const SignupPage = () => {
               </label>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '1rem' }}>
-              Create Account <ChevronRight size={20} />
+            <button type="submit" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center', padding: '1rem' }} disabled={loading}>
+              {loading ? 'Creating Account...' : 'Create Account'} <ChevronRight size={20} />
             </button>
           </form>
 

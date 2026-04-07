@@ -5,33 +5,53 @@ import {
     MapPin, Clock, Building2, Video, Phone, Users, CheckCircle, Sun, Moon
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import { clearAuthToken, applicationAPI } from '../utils/apiService';
 import NotificationBell from '../components/NotificationBell';
 
 const Interviews = () => {
-    const email = sessionStorage.getItem('userEmail') || 'student@demo.com';
-    const userId = sessionStorage.getItem('userId') || email;
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const email = user ? user.email : 'student@demo.com';
+    const userId = user ? user.id : email;
     const navigate = useNavigate();
     const [interviews, setInterviews] = useState([]);
     const { theme, toggleTheme } = useTheme();
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        localStorage.clear();
         navigate('/');
+    };
+
+    const loadInterviews = async () => {
+        if (!userId) return;
+        try {
+            const allApps = await applicationAPI.getApplicationsByUser(userId);
+            const myInterviews = allApps.filter(app => 
+                app.status === 'Interview Scheduled'
+            );
+            setInterviews(myInterviews);
+        } catch (err) {
+            console.error('Failed to load interviews:', err);
+        }
     };
 
     useEffect(() => {
         loadInterviews();
+        
+        // Polling for real-time updates (every 30 seconds)
+        const pollInterval = setInterval(loadInterviews, 30000);
+        
+        // Listen for storage changes (other tabs)
         window.addEventListener('storage', loadInterviews);
-        return () => window.removeEventListener('storage', loadInterviews);
+        // Listen for internal storage updates (same tab)
+        window.addEventListener('storage-update', loadInterviews);
+        
+        return () => {
+            clearInterval(pollInterval);
+            window.removeEventListener('storage', loadInterviews);
+            window.removeEventListener('storage-update', loadInterviews);
+        };
     }, []);
-
-    const loadInterviews = () => {
-        const allApplications = JSON.parse(localStorage.getItem('applications') || '[]');
-        const myInterviews = allApplications.filter(app => 
-            app.studentId === userId && app.status === 'Interview Scheduled'
-        );
-        setInterviews(myInterviews);
-    };
 
     const upcomingInterviews = interviews;
 

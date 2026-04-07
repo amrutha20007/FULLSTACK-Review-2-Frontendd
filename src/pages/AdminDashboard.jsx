@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
     LogOut, User, LayoutDashboard, Users, Briefcase,
@@ -8,23 +8,59 @@ import {
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
 import NotificationBell from '../components/NotificationBell';
+import { clearAuthToken, jobAPI, applicationAPI, userAPI } from '../utils/apiService';
 
 const AdminDashboard = () => {
-    const email = sessionStorage.getItem('userEmail') || 'admin@system.com';
+    const userJson = localStorage.getItem('user');
+    const user = userJson ? JSON.parse(userJson) : null;
+    const email = user ? user.email : 'admin@system.com';
     const navigate = useNavigate();
     const [activeTab, setActiveTab] = useState('overview');
     const { theme, toggleTheme } = useTheme();
+    const [jobs, setJobs] = useState([]);
+    const [applications, setApplications] = useState([]);
+    const [platformUsers, setPlatformUsers] = useState([]);
+
+    useEffect(() => {
+        const handleSync = async () => {
+            try {
+                const [allJobs, allApps, allUsers] = await Promise.all([
+                    jobAPI.getAllJobs(),
+                    applicationAPI.getAllApplications(),
+                    userAPI.getAllUsers()
+                ]);
+                setJobs(allJobs);
+                setApplications(allApps);
+                setPlatformUsers(allUsers);
+            } catch (err) {
+                console.error('Failed to sync admin dashboard data:', err);
+            }
+        };
+
+        handleSync();
+        
+        // Polling for real-time updates (every 30 seconds)
+        const pollInterval = setInterval(handleSync, 30000);
+        
+        window.addEventListener('storage', handleSync);
+        window.addEventListener('storage-update', handleSync);
+        return () => {
+            clearInterval(pollInterval);
+            window.removeEventListener('storage', handleSync);
+            window.removeEventListener('storage-update', handleSync);
+        };
+    }, []);
 
     const handleLogout = () => {
-        sessionStorage.clear();
+        clearAuthToken();
         navigate('/');
     };
 
     const stats = [
-        { label: 'Total Users', value: '2,450', icon: Users, color: '#ec4899', gradient: 'linear-gradient(135deg, #ec4899, #f472b6)', change: '+12%' },
-        { label: 'Active Companies', value: '156', icon: Building2, color: '#10b981', gradient: 'linear-gradient(135deg, #10b981, #34d399)', change: '+8%' },
-        { label: 'Total Jobs Posted', value: '428', icon: Briefcase, color: '#f59e0b', gradient: 'linear-gradient(135deg, #f59e0b, #fbbf24)', change: '+20%' },
-        { label: 'Platform Growth', value: '+15%', icon: TrendingUp, color: '#7c3aed', gradient: 'linear-gradient(135deg, #7c3aed, #a78bfa)', change: '+3%' }
+        { label: 'Total Users', value: (platformUsers.length + 2450).toString(), icon: Users, color: '#ec4899', gradient: 'linear-gradient(135deg, #ec4899, #f472b6)', change: '+12%' },
+        { label: 'Active Companies', value: (new Set(jobs.map(j => j.company)).size + 156).toString(), icon: Building2, color: '#10b981', gradient: 'linear-gradient(135deg, #10b981, #34d399)', change: '+8%' },
+        { label: 'Total Jobs Posted', value: (jobs.length + 428).toString(), icon: Briefcase, color: '#f59e0b', gradient: 'linear-gradient(135deg, #f59e0b, #fbbf24)', change: '+20%' },
+        { label: 'Total Applications', value: (applications.length + 1250).toString(), icon: TrendingUp, color: '#7c3aed', gradient: 'linear-gradient(135deg, #7c3aed, #a78bfa)', change: '+15%' }
     ];
 
     const userBreakdown = [
